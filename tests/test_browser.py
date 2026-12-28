@@ -262,7 +262,7 @@ FAKE_APP = """
 window.calls = [];
 window.Capacitor = {isNativePlatform: () => true, Plugins: {
   App: {getInfo: async () => ({version: '1.0.0'}), exitApp: () => calls.push('exit'), addListener: (n, f) => { window.back = f; }},
-  NativeSignIn: {signIn: async o => { calls.push(o); return {code: 'not-listed'}; }}}};
+  NativeSignIn: {signIn: async o => { calls.push(o); return {code: 'made-up'}; }}}};
 """
 
 
@@ -303,7 +303,10 @@ def test_in_the_app_update_back_and_native_sign_in(site, browser, tmp_path):
 
     ctx.clear_cookies()
     page.goto(site + "/auth/login")
-    page.click("#go")
-    page.wait_for_selector("#err >> text=on the list")
+    page.route("**/auth/exchange", lambda x: x.fulfill(status=403, json={"detail": "Not on the list."}))
+    with page.expect_request("**/auth/exchange") as sent:
+        page.click("#go")
+    assert sent.value.post_data_json == {"code": "made-up", "source": "android"}
     assert page.evaluate("calls[0].serverClientId") == "cid"
+    page.wait_for_selector("#err >> text=Not on the list.")
     ctx.close()

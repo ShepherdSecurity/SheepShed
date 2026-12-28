@@ -105,6 +105,7 @@ def test_the_exchange_route_still_refuses_accounts_not_on_the_list(client):
     assert client.post("/auth/exchange", json={"code": "ok", "source": "android"}, headers=X).status_code == 200
 
 
+@pytest.mark.skipif(not (ROOT / "android").is_dir(), reason="the Docker image leaves android/ out")
 def test_the_android_project_matches_the_spec():
     cfg = json.loads((ROOT / "android" / "capacitor.config.json").read_text())
     assert cfg["appId"] == "mn.shepherdsecurity.sheepshed" and cfg["server"]["url"] == "https://sheepshed.fd-fantasy.com"
