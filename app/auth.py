@@ -28,14 +28,20 @@ SIGN_IN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><me
 <script>
 const CLIENT_ID={client_id};
 let known='';try{{known=localStorage.getItem('ss.email')||'';}}catch(e){{}}
+const C=window.Capacitor,native=C&&C.isNativePlatform&&C.isNativePlatform()?C.Plugins.NativeSignIn:null;
+const fail=t=>{{document.getElementById('err').textContent=t;}};
+async function finish(body){{const x=await fetch('/auth/exchange',{{method:'POST',headers:{{'Content-Type':'application/json','X-SS':'1'}},body:JSON.stringify(body)}});
+  const j=await x.json().catch(()=>({{}}));
+  if(x.ok){{try{{localStorage.setItem('ss.email',j.email||'');}}catch(e){{}}location.replace('/');}}else fail(j.detail||'Sign-in failed.');}}
 function start(hint){{
+  fail('');
+  if(native){{native.signIn({{serverClientId:CLIENT_ID,scope:{scope}}}).then(r=>finish({{code:r.code,source:'android'}}))
+    .catch(e=>{{const m=String(e&&e.message||e);if(!/cancel/i.test(m))fail(m);}});return;}}
   const o={{client_id:CLIENT_ID,scope:{scope},ux_mode:'popup',hosted_domain:'shepherdsecurity.mn',
-    callback:async r=>{{if(!r.code)return;const x=await fetch('/auth/exchange',{{method:'POST',headers:{{'Content-Type':'application/json','X-SS':'1'}},body:JSON.stringify({{code:r.code}})}});
-      const j=await x.json().catch(()=>({{}}));
-      if(x.ok){{try{{localStorage.setItem('ss.email',j.email||'');}}catch(e){{}}location.href='/';}}else document.getElementById('err').textContent=j.detail||'Sign-in failed.';}}}};
+    callback:r=>{{if(r.code)finish({{code:r.code}});}}}};
   if(hint)o.login_hint=hint;google.accounts.oauth2.initCodeClient(o).requestCode();}}
 document.getElementById('go').onclick=()=>start('');
-if(known){{const b=document.getElementById('again');b.hidden=false;b.textContent='Continue as '+known;b.onclick=()=>start(known);}}
+if(known&&!native){{const b=document.getElementById('again');b.hidden=false;b.textContent='Continue as '+known;b.onclick=()=>start(known);}}
 </script></body></html>"""
 
 
@@ -71,15 +77,17 @@ def _is_redirect_mismatch(r) -> bool:
         return False
 
 
-def google_exchange(code: str, s: AuthSettings, origin: str = "", post=None) -> dict:
+def google_exchange(code: str, s: AuthSettings, origin: str = "", post=None, app: bool = False) -> dict:
     """Trade the popup's code for tokens at Google (the only network call here).
 
     Tries redirect_uri "postmessage" first; on redirect_uri_mismatch retries with the
     page's origin, like SheepImages' exchange().
+    A code from the Android app has no redirect URI at all, so it is sent once with an empty one
+    (codes are single-use: a wrong first guess would burn it).
     """
     import base64
-    r = _post_token(code, s, "postmessage", post)
-    if origin and _is_redirect_mismatch(r):
+    r = _post_token(code, s, "" if app else "postmessage", post)
+    if not app and origin and _is_redirect_mismatch(r):
         r = _post_token(code, s, origin, post)
     r.raise_for_status()
     t = r.json()
@@ -101,9 +109,10 @@ def install_auth(app: FastAPI, s: AuthSettings) -> None:
     async def exchange(request: Request):
         if request.headers.get("x-ss") != "1":  # simple CSRF guard
             return JSONResponse({"detail": "Bad request."}, status_code=400)
-        code = (await request.json()).get("code", "")
+        body = await request.json()
+        code = body.get("code", "")
         try:
-            info = s.exchange(code, s) if s.exchange else google_exchange(code, s, origin=request.headers.get("origin", ""))
+            info = s.exchange(code, s) if s.exchange else google_exchange(code, s, origin=request.headers.get("origin", ""), app=body.get("source") == "android")
         except Exception:
             return JSONResponse({"detail": "Google sign-in failed. Please try again."}, status_code=401)
         email = info.get("email", "")

@@ -1,0 +1,11 @@
+{
+  "appId": "mn.shepherdsecurity.sheepshed",
+  "appName": "SheepShed",
+  "webDir": "www",
+  "server": {
+    "url": "https://sheepshed.fd-fantasy.com",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": { "path": ".", "allowMixedContent": false }
+}

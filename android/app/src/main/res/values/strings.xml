@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SheepShed</string>
+    <string name="title_activity_main">SheepShed</string>
+    <string name="package_name">mn.shepherdsecurity.sheepshed</string>
+    <string name="custom_url_scheme">mn.shepherdsecurity.sheepshed</string>
+</resources>
