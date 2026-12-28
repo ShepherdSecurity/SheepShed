@@ -1,3 +1,11 @@
 # SheepShed
 
-New project, first commit made by the Test Bench (generic seed for command-tested projects). `test_seed.py` only keeps the first `main` green; the first real PR replaces it.
+Shepherd Security's small parts inventory: a picture of each product in its section, marked Full, Half or Order. Python + FastAPI + SQLite, phone first, in Docker on MainServer at sheepshed.fd-fantasy.com.
+
+Spec: Shepherd Security vault, `Roadmap/Coding Queue.md`, lines ending `→ SheepShed`.
+
+## Layout
+`app/` (FastAPI: sign-in, pages, database), `logic/` (pure rules), `templates/`, `static/` (manifest, icons), `deploy/docker/` (Compose, self-updater and README for MainServer), `tests/` (`pytest`, no network).
+
+## Run it
+Tests: `pip install -r requirements-dev.txt && python -m pytest`. On MainServer: `deploy/docker/README.md`.

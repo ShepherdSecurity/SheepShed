@@ -1,5 +1,16 @@
-__pycache__/
-.venv/
-node_modules/
+# secrets and tokens: never commit
 .env
+*.env
+!*.env.example
+*.token
+*token*.json
+# the live database, photos and backups
+data/
+# written by the self-updater
+BUILD.json
+# python
+.venv/
+__pycache__/
 *.pyc
+.pytest_cache/
+node_modules/
