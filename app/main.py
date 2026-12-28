@@ -15,6 +15,7 @@ from app.ai import Ai, AiSettings
 from app.auth import AuthSettings, install_auth
 from app.db import Database
 from app.photos import PhotoStore
+from app.receipts import install_receipts
 from app.scan import install_scan
 from app.shelf import install_shelf
 
@@ -48,7 +49,9 @@ def create_app(settings=None, data_dir=None, ai_settings=None, get_page=None) ->
     app.state.db = db
     install_auth(app, settings or AuthSettings.from_env())
     install_shelf(app, db, PhotoStore(db.data_dir / "photos"))
-    install_scan(app, db, Ai(ai_settings or AiSettings.from_env(), db), get_page)
+    ai = Ai(ai_settings or AiSettings.from_env(), db)
+    install_scan(app, db, ai, get_page)
+    install_receipts(app, db, ai)
 
     @app.get("/health")
     def health() -> dict:

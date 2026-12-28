@@ -83,7 +83,11 @@ def read_products(con, product_id=None) -> list:
     codes = {}
     for x in con.execute("SELECT code, product_id FROM barcodes ORDER BY rowid"):
         codes.setdefault(x["product_id"], []).append(x["code"])
+    bought = {}
+    for x in con.execute("SELECT id, product_id, vendor, bought_on, quantity, unit_price_cents, url FROM purchases ORDER BY bought_on DESC, id DESC"):
+        bought.setdefault(x["product_id"], []).append({k: x[k] for k in x.keys() if k != "product_id"})
     for p in products:
+        p["purchases"] = bought.get(p["id"], [])  # newest first
         p["barcodes"] = codes.get(p["id"], [])
         p["photos"] = photos.get(p["id"], [])  # the first one is the cover
         p["buy_from"] = p["vendor"] or p["last_vendor"] or ""
