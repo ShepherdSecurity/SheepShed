@@ -66,6 +66,17 @@ MIGRATIONS = (
         created_at TEXT NOT NULL
     );
     """,
+    """
+    CREATE TABLE photos (
+        id INTEGER PRIMARY KEY,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        file TEXT NOT NULL UNIQUE,
+        position INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX photos_by_product ON photos(product_id, position);
+    ALTER TABLE products ADD COLUMN vendor TEXT NOT NULL DEFAULT '';
+    """,
 )
 
 

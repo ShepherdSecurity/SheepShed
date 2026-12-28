@@ -53,9 +53,11 @@ def test_forged_expired_or_unsigned_cookies_are_refused(client, make_client):
 
 def test_empty_shed_page(signed_in):
     html = signed_in.get("/").text
-    assert "Your shed is empty" in html
-    assert len(re.findall(r'class="add"', html)) == 1
-    assert 'name="viewport"' in html and "SheepShed v" in html
+    assert "Your shed is empty" in html and html.count('id="add-first"') == 1
+    assert 'name="viewport"' in html
+    for f in re.findall(r'"/(app\.(?:js|css)\?v=\w+)"', html):
+        assert signed_in.get("/" + f).status_code == 200
+    assert signed_in.get("/api/shelf").json()["products"] == []
 
 
 def test_it_can_go_on_the_home_screen(signed_in):

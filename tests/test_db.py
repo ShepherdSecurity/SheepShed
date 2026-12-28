@@ -37,6 +37,17 @@ def test_restart_keeps_everything(db):
     assert "Other" not in names(db, "sections")  # starter sections aren't put back
 
 
+def test_a_first_version_database_is_upgraded_and_keeps_its_products(tmp_path):
+    d = Database(tmp_path / "data")
+    d.prepare(MIGRATIONS[:1])
+    with d.connect() as con:
+        con.execute(ADD, ("Cat6 blue", "order"))
+    d.prepare()
+    with d.connect() as con:
+        assert tuple(con.execute("SELECT name, level, vendor FROM products").fetchone()) == ("Cat6 blue", "order", "")
+        assert con.execute("SELECT count(*) FROM photos").fetchone()[0] == 0
+
+
 def test_level_is_only_full_half_or_order(db):
     with pytest.raises(sqlite3.IntegrityError):
         with db.connect() as con:

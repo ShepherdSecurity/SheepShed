@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SheepShed</title>
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,49 +13,37 @@
 <meta name="apple-mobile-web-app-title" content="SheepShed">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-:root{--cream:#F0E6D5;--teal:#092226;--red:#DD2428;--redtext:#C41E22;--sage:#9DBEB8;--muted:#5a5a52}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--cream);color:var(--teal);font-family:Inter,system-ui,sans-serif;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
-h1,.brand b{font-family:Fraunces,Georgia,serif}
-button{font:inherit;cursor:pointer}
-button:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
-header{background:var(--teal);color:var(--cream);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
-.brand{display:flex;align-items:center;gap:12px;min-width:0}.brand svg{width:40px;height:40px;border-radius:9px;flex:none}
-.brand b{display:block;font-size:1.25rem;line-height:1.1}.brand span{font-size:.8rem;color:var(--sage)}
-.who{display:flex;align-items:center;gap:10px;font-size:.85rem;flex:none}.who .email{display:none}
-.avatar{width:32px;height:32px;border-radius:50%;background:var(--sage);color:var(--teal);display:grid;place-items:center;font-weight:600}
-.who button{background:none;border:1px solid var(--sage);color:var(--cream);border-radius:8px;min-height:44px;padding:0 .9rem}
-main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:24px 16px;display:grid;place-items:center}
-.empty{text-align:center;max-width:420px;width:100%}
-.empty svg{width:120px;height:120px}
-.empty h1{font-size:1.8rem;margin:12px 0 6px}.empty p{color:var(--muted);margin:0 0 24px;line-height:1.5}
-.add{width:100%;min-height:60px;background:var(--red);color:#fff;border:0;border-radius:12px;font-size:1.15rem;font-weight:600}
-.add:active{background:var(--redtext)}
-.empty .note{margin:14px 0 0;color:var(--teal);font-weight:500}
-footer{padding:16px;text-align:center;color:var(--muted);font-size:.85rem}
-@media (min-width:640px){header{padding:14px 24px}main{padding:32px 24px}.who .email{display:inline}}
-</style>
+<link rel="stylesheet" href="/app.css?v={{ assets }}">
 </head>
 <body>
 <header>
-  <div class="brand"><svg viewBox="0 0 72 72" aria-hidden="true"><rect width="72" height="72" fill="#092226"/><path d="M36 13 60 29v30H12V29z" fill="#DD2428"/><path d="M22 34h28M22 44h28M22 54h28" fill="none" stroke="#F0E6D5" stroke-width="4" stroke-linecap="round"/></svg>
-    <div><b>SheepShed</b><span>Small parts</span></div></div>
-  <div class="who"><div class="avatar" aria-hidden="true">{{ initial }}</div><span class="email">{{ email }}</span><button id="out">Sign out</button></div>
+  <div class="brand"><svg viewBox="0 0 72 72" aria-hidden="true"><rect width="72" height="72" fill="#092226"/><path d="M36 13 60 29v30H12V29z" fill="#DD2428"/><path d="M22 34h28M22 44h28M22 54h28" fill="none" stroke="#F0E6D5" stroke-width="4" stroke-linecap="round"/></svg><b>SheepShed</b></div>
+  <button class="avatar" id="menu-button" aria-label="Menu">{{ initial }}</button>
 </header>
+<nav class="tabs" id="tabs" hidden>
+  <button id="tab-shelf" aria-current="page">Shelf</button>
+  <button id="tab-orders">Order list <span class="count" id="order-count" hidden></span></button>
+</nav>
 <main>
-  <section class="empty">
+  <section id="shelf" hidden>
+    <div class="tools"><input type="search" id="search" placeholder="Search" aria-label="Search products" autocomplete="off"><div class="chips" id="chips"></div></div>
+    <div id="sections"></div>
+    <p class="nothing" id="no-match" hidden>Nothing matches.</p>
+  </section>
+  <section id="orders" hidden></section>
+  <section class="empty" id="empty" hidden>
     <svg viewBox="0 0 120 120" aria-hidden="true"><path d="M60 14 106 44v62H14V44z" fill="#fff" stroke="#9DBEB8" stroke-width="3" stroke-linejoin="round"/><path d="M32 56h56M32 74h56M32 92h56" stroke="#9DBEB8" stroke-width="4" stroke-linecap="round"/></svg>
     <h1>Your shed is empty</h1>
     <p>Add the small stuff you keep on hand: cable, ends, J-hooks, screws.</p>
-    <button class="add" id="add">Add</button>
-    <p class="note" id="note" role="status" hidden>Adding products comes with the next update.</p>
+    <button class="primary big" id="add-first">Add</button>
   </section>
+  <p class="nothing" id="loading" role="status">Opening the shed&hellip;</p>
 </main>
-<footer>Shepherd Security &middot; SheepShed v{{ version }}</footer>
-<script>
-document.getElementById('out').onclick=async()=>{await fetch('/auth/logout',{method:'POST'});location.href='/auth/login';};
-document.getElementById('add').onclick=()=>{document.getElementById('note').hidden=false;};
-</script>
+<button class="fab" id="add" hidden><span aria-hidden="true">+</span> Add</button>
+<dialog id="sheet"></dialog>
+<dialog id="viewer" aria-label="Photo"></dialog>
+<div id="toast" role="status" popover="manual"></div>
+<script>window.SHED={email:{{ email|tojson }},version:{{ version|tojson }}};</script>
+<script src="/app.js?v={{ assets }}"></script>
 </body>
 </html>
