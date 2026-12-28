@@ -6,15 +6,17 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from typing_extensions import Annotated
 
 from app.db import Database
 from app.photos import MAX_BYTES, BadPhoto, PhotoStore
+from logic.barcodes import tidy
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Level = Literal["full", "half", "order"]
+Code = Annotated[str, StringConstraints(strip_whitespace=True, min_length=4, max_length=100, pattern=r"^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$"), AfterValidator(tidy)]
 
 
 class ProductFields(BaseModel):
@@ -32,6 +34,7 @@ class NewProduct(ProductFields):
     name: Name
     section_id: int
     location_id: Optional[int] = None  # left out = the first location (Truck)
+    barcode: Optional[Code] = None
 
 
 class ProductChange(ProductFields):
@@ -39,6 +42,10 @@ class ProductChange(ProductFields):
     name: Name = ""
     section_id: int = 0
     location_id: int = 0
+
+
+class Barcode(BaseModel):
+    code: Code
 
 
 class SectionName(BaseModel):
@@ -73,7 +80,11 @@ def read_products(con, product_id=None) -> list:
     photos = {}
     for x in con.execute("SELECT id, product_id FROM photos ORDER BY position, id"):
         photos.setdefault(x["product_id"], []).append(x["id"])
+    codes = {}
+    for x in con.execute("SELECT code, product_id FROM barcodes ORDER BY rowid"):
+        codes.setdefault(x["product_id"], []).append(x["code"])
     for p in products:
+        p["barcodes"] = codes.get(p["id"], [])
         p["photos"] = photos.get(p["id"], [])  # the first one is the cover
         p["buy_from"] = p["vendor"] or p["last_vendor"] or ""
     return products
@@ -88,6 +99,13 @@ def one_product(con, product_id: int) -> dict:
 
 def read_sections(con) -> list:
     return [dict(x) for x in con.execute("SELECT id, name FROM sections ORDER BY position, id")]
+
+
+def link_barcode(con, product_id: int, code: str) -> None:
+    owner = con.execute("SELECT p.id, p.name FROM barcodes b JOIN products p ON p.id = b.product_id WHERE b.code = ?", (code,)).fetchone()
+    if owner and owner["id"] != product_id:
+        raise HTTPException(409, f"That barcode is already on {owner['name']}.")
+    con.execute("INSERT OR IGNORE INTO barcodes (code, product_id) VALUES (?, ?)", (code, product_id))
 
 
 def install_shelf(app: FastAPI, db: Database, store: PhotoStore) -> None:
@@ -113,7 +131,7 @@ def install_shelf(app: FastAPI, db: Database, store: PhotoStore) -> None:
 
     @change.post("/products", status_code=201)
     def add_product(p: NewProduct):
-        values = p.model_dump()
+        values = p.model_dump(exclude={"barcode"})
         with db.connect() as con:
             if values["location_id"] is None:
                 values["location_id"] = con.execute("SELECT id FROM locations ORDER BY position, id LIMIT 1").fetchone()["id"]
@@ -124,6 +142,8 @@ def install_shelf(app: FastAPI, db: Database, store: PhotoStore) -> None:
                 made = con.execute(f"INSERT INTO products ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})", tuple(values.values()))
             except sqlite3.IntegrityError:
                 raise HTTPException(422, "Pick a section.")
+            if p.barcode:
+                link_barcode(con, made.lastrowid, p.barcode)
             return one_product(con, made.lastrowid)
 
     @change.patch("/products/{product_id}")
@@ -149,6 +169,21 @@ def install_shelf(app: FastAPI, db: Database, store: PhotoStore) -> None:
         for f in files:
             store.delete(f)
         return {"ok": True}
+
+    # --- barcodes ---
+
+    @change.post("/products/{product_id}/barcodes", status_code=201)
+    def add_barcode(product_id: int, b: Barcode):
+        with db.connect() as con:
+            one_product(con, product_id)
+            link_barcode(con, product_id, b.code)
+            return one_product(con, product_id)
+
+    @change.post("/products/{product_id}/barcodes/remove")
+    def remove_barcode(product_id: int, b: Barcode):
+        with db.connect() as con:
+            con.execute("DELETE FROM barcodes WHERE code = ? AND product_id = ?", (b.code, product_id))
+            return one_product(con, product_id)
 
     # --- photos ---
 

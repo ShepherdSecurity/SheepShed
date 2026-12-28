@@ -15,7 +15,7 @@ class BadPhoto(ValueError):
     """The message is shown to Bruce."""
 
 
-def shrink(data: bytes) -> tuple:
+def shrink(data: bytes, smallest: int = 1) -> tuple:
     """(full, thumb) as JPEG bytes. Everything else in the file, such as where it was taken, is dropped."""
     if not data:
         raise BadPhoto("That picture is empty.")
@@ -25,6 +25,8 @@ def shrink(data: bytes) -> tuple:
         im = Image.open(io.BytesIO(data), formats=tuple(MAX_PIXELS))
         if im.width * im.height > MAX_PIXELS[im.format]:
             raise BadPhoto("That picture is too big.")
+        if min(im.size) < smallest:
+            raise BadPhoto("That picture is too small.")
         im.draft("RGB", (FULL, FULL))
         im = ImageOps.exif_transpose(im)
         if im.mode in ("RGBA", "LA", "P", "PA"):  # see-through parts become white, not black

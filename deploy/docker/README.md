@@ -26,6 +26,13 @@ Runs SheepShed (https://sheepshed.fd-fantasy.com) as a Docker Compose stack on M
 5. **Start:** `docker compose up -d --build`
 6. **Check:** `docker ps --filter name=sheepshed` says `healthy`. Open https://sheepshed.fd-fantasy.com on your phone, sign in, then use "Add to Home screen".
 
+## Turn on the AI (snap or scan to add)
+1. At https://console.anthropic.com make a workspace just for SheepShed, set its **monthly spend limit to $10**, and create an API key in it. Save the key in Keeper.
+2. Put it in `sheepshed.env` as `ANTHROPIC_API_KEY=`. If your file is from before this was added, also add `AI_MODEL=claude-haiku-5-5` and `AI_BUDGET_USD=10`.
+3. `docker compose up -d`
+
+SheepShed also keeps its own count and stops the AI at `AI_BUDGET_USD` for the month. The menu (your initial, top right) shows what's been spent. Without a key, scanning a known barcode, photos and typing all still work.
+
 ## Everyday
 - Logs: `docker logs --tail 100 sheepshed`. Force an update check: `docker restart sheepshed` (it looks 5 minutes after starting).
 - After changing `sheepshed.env`: `docker compose up -d`.

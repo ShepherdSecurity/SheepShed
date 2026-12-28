@@ -35,10 +35,10 @@ def test_compose_matches_the_spec():
 
 def test_env_example_lists_every_setting_and_holds_no_secrets():
     n = names(D / "sheepshed.env.example")
-    assert {"GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALLOWED_EMAILS", "SESSION_SECRET", "GITHUB_TOKEN", "SYNC_SECONDS"} <= n
+    assert {"GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ALLOWED_EMAILS", "SESSION_SECRET", "GITHUB_TOKEN", "SYNC_SECONDS", "ANTHROPIC_API_KEY", "AI_MODEL", "AI_BUDGET_USD"} <= n
     assert names(ROOT / ".env.example") <= n
     for line in read(D / "sheepshed.env.example").splitlines():
-        if line.startswith(("GOOGLE_", "SESSION_SECRET", "GITHUB_TOKEN")):
+        if line.startswith(("GOOGLE_", "SESSION_SECRET", "GITHUB_TOKEN", "ANTHROPIC_API_KEY")):
             assert line.endswith("=")
 
 

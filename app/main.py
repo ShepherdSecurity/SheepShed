@@ -11,15 +11,18 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from app.ai import Ai, AiSettings
 from app.auth import AuthSettings, install_auth
 from app.db import Database
 from app.photos import PhotoStore
+from app.scan import install_scan
 from app.shelf import install_shelf
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = Jinja2Templates(directory=str(ROOT / "templates"))
 STATIC = {"manifest.webmanifest": "application/manifest+json", "shed.svg": "image/svg+xml",
           "app.js": "text/javascript", "app.css": "text/css",
+          "zxing-reader.js": "text/javascript", "zxing_reader.wasm": "application/wasm",
           "icon-192.png": "image/png", "icon-512.png": "image/png", "apple-touch-icon.png": "image/png"}
 
 
@@ -34,7 +37,7 @@ def build_info(root: Path = ROOT) -> dict:
     return info
 
 
-def create_app(settings=None, data_dir=None) -> FastAPI:
+def create_app(settings=None, data_dir=None, ai_settings=None, get_page=None) -> FastAPI:
     db = Database(data_dir or os.environ.get("DATA_DIR", "data"))
     db.prepare()
     build = build_info()
@@ -45,6 +48,7 @@ def create_app(settings=None, data_dir=None) -> FastAPI:
     app.state.db = db
     install_auth(app, settings or AuthSettings.from_env())
     install_shelf(app, db, PhotoStore(db.data_dir / "photos"))
+    install_scan(app, db, Ai(ai_settings or AiSettings.from_env(), db), get_page)
 
     @app.get("/health")
     def health() -> dict:
