@@ -575,6 +575,7 @@ function menuSheet() {
   api('GET', '/api/ai/status').then(a => { ai.textContent = a.ready ? `AI this month: $${a.spent.toFixed(2)} of $${a.budget.toFixed(0)}` : 'AI: not set up yet. Everything else works.'; }).catch(() => {});
   $('sheet').replaceChildren(sheetHead('Menu'), el('div', {class: 'body'},
     el('button', {class: 'plain', onclick: sectionsSheet}, 'Edit sections'),
+    window.shedAndroidLink && window.shedAndroidLink(),
     el('button', {class: 'plain', onclick: async () => { await fetch('/auth/logout', {method: 'POST'}); location.href = '/auth/login'; }}, 'Sign out'), ai,
     el('small', {}, `${SHED.email} · SheepShed v${SHED.version}`)));
   openSheet($('sheet'));

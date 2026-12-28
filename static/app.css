@@ -81,3 +81,4 @@ details summary{min-height:48px;display:flex;align-items:center;font-weight:600;
 .tick{display:flex;align-items:center;gap:12px;min-height:44px;overflow-wrap:anywhere}.tick input{flex:none;width:28px;height:28px;accent-color:var(--teal)}.tick span{min-width:0}.tick small{display:block;color:var(--muted)}
 #viewer video{width:100%;height:100%;object-fit:cover}#viewer .aim{position:fixed;inset:32% 8%;border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.4);pointer-events:none}
 #viewer p.tip{margin:0;padding:0 20px;font-size:1.05rem;bottom:calc(16% + env(safe-area-inset-bottom))}.torch{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;min-height:48px;padding:0 18px;border:0;border-radius:99px;background:rgba(0,0,0,.6);color:#fff}.torch[aria-pressed=true]{background:#fff;color:#000}
+a.plain.link{display:flex;align-items:center;justify-content:center;color:inherit;text-decoration:none}
