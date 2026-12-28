@@ -27,7 +27,7 @@ async function api(method, path, body) {
   } catch (e) { throw new Error("No connection. That wasn't saved."); }
   if (r.status === 401) { location.href = '/auth/login'; throw new Error('Sign in again.'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : "That didn't save. Check it and try again.");
+  if (!r.ok) throw Object.assign(new Error(typeof j.detail === 'string' ? j.detail : "That didn't save. Check it and try again."), {status: r.status});
   return j;
 }
 
@@ -108,12 +108,24 @@ function byVendor() {
   for (const p of toOrder()) groups.set(p.buy_from, [...(groups.get(p.buy_from) || []), p]);
   return [...groups].sort(([a], [b]) => !a - !b || a.localeCompare(b));
 }
+const shortDate = d => { const [y, m, day] = d.split('-').map(Number); return new Date(y, m - 1, day).toLocaleDateString('en-US', {month: 'short', day: 'numeric', ...(y === new Date().getFullYear() ? {} : {year: 'numeric'})}); };
+const bought = x => [x.vendor, x.bought_on && shortDate(x.bought_on), x.unit_price_cents != null && money(x.unit_price_cents)].filter(Boolean).join(' · ');
+// "Last: ADI · Dec 12 · $189.00", the Reorder link and what came before. With `remove`, a wrong one can be taken off.
+function pastBuys(p, remove) {
+  if (!p.purchases.length) return null;
+  const [last, ...older] = p.purchases;
+  const line = (x, text) => el('div', {class: 'code'}, el('span', {}, text), remove ? el('button', {type: 'button', 'aria-label': `Remove purchase ${bought(x)}`, onclick: () => remove(x)}, 'Remove') : '');
+  return el('div', {class: 'history'}, line(last, 'Last: ' + bought(last)),
+    last.url ? el('a', {class: 'plain reorder', href: last.url, target: '_blank', rel: 'noopener noreferrer'}, 'Reorder') : '',
+    older.length ? el('details', {}, el('summary', {}, `Before that (${older.length})`), older.map(x => line(x, bought(x)))) : '');
+}
 function orderRow(p) {
   const n = parseInt(p.order_quantity, 10) || 0;
   const set = q => change(p.id, {order_quantity: q ? String(q) : ''});
-  const last = p.last_price_cents != null && `Last: ${money(p.last_price_cents)}`;
+  const last = p.purchases.length && 'Last: ' + bought(p.purchases[0]);
   return el('article', {class: 'row', 'data-id': p.id}, picture(p), words(p, last),
     el('div', {class: 'buy'},
+      p.purchases.length && p.purchases[0].url ? el('a', {class: 'plain reorder', href: p.purchases[0].url, target: '_blank', rel: 'noopener noreferrer'}, 'Reorder') : '',
       el('div', {class: 'qty', role: 'group', 'aria-label': `How many ${p.name}`}, el('button', {'aria-label': 'One less', onclick: () => n && set(n - 1)}, '−'),
         el('span', {}, p.order_quantity || '–'), el('button', {'aria-label': 'One more', onclick: () => set(n + 1)}, '+')),
       el('button', {class: 'primary', onclick: () => gotIt(p)}, 'Got it')));
@@ -290,7 +302,14 @@ function productSheet(p, draft) {
     if (!confirm(`Remove ${p.name} and its photos? This can't be undone.`)) return;
     try { await api('DELETE', '/api/products/' + p.id); S.products = S.products.filter(x => x.id !== p.id); draw(); closeSheet(); toast(`${p.name} removed`); } catch (e) { toast(e.message); }
   };
-  showSheet(p ? 'Edit' : 'Add', draft && draft.notice && el('p', {class: 'notice'}, draft.notice), ed.form, vendors(), p && el('div', {class: 'body'}, el('button', {class: 'danger', onclick: remove}, 'Remove this product')),
+  const past = el('div', {class: 'body'});
+  const forget = async x => {
+    if (!confirm(`Remove the purchase ${bought(x)}?`)) return;
+    try { p = await api('DELETE', '/api/purchases/' + x.id); keep(p); draw(); drawPast(); } catch (e) { toast(e.message); }
+  };
+  const drawPast = () => { past.hidden = !p.purchases.length; past.replaceChildren(...[pastBuys(p, forget)].filter(Boolean)); };
+  if (p) drawPast();
+  showSheet(p ? 'Edit' : 'Add', draft && draft.notice && el('p', {class: 'notice'}, draft.notice), ed.form, vendors(), p && past, p && el('div', {class: 'body'}, el('button', {class: 'danger', onclick: remove}, 'Remove this product')),
     footer(!p && ['Save, add another', 'plain', () => save(true)], ['Save', 'primary', () => save(false)]));
 }
 
@@ -301,7 +320,8 @@ function addSheet() {
     el('button', {class: 'primary big', onclick: scan}, 'Scan a barcode'),
     el('div', {}, chooser(true, reading, 'Snap a photo')),
     el('div', {class: 'two'}, el('div', {}, chooser(false, reading, 'Use my photos')), el('button', {class: 'plain', onclick: () => productSheet()}, 'Type it in')),
-    el('p', {class: 'muted'}, 'Snap the label, the bag or a whole shelf. It fills in the details for you to check.')));
+    el('p', {class: 'muted'}, 'Snap the label, the bag or a whole shelf. It fills in the details for you to check.'),
+    S.products.length ? el('button', {class: 'plain', onclick: receiptSheet}, 'Scan a receipt') : ''));
 }
 const MOST = 6;
 function snapSheet(blobs) {
@@ -373,11 +393,102 @@ async function linkTo(p, item) {
   keep(out);
   return out;
 }
+// ---------- receipts: where the last ones came from ----------
+// A long screenshot is cut into pieces instead of squeezed, so the small print stays readable.
+async function receiptPages(file) {
+  let im;
+  try { im = await createImageBitmap(file); } catch (e) { return [file]; }
+  const k = Math.min(1, 1100 / im.width, 1600 * 4 / im.height), tall = Math.round(im.height * k), pages = [];
+  for (let top = 0; top === 0 || top < tall - 80; top += 1520) {
+    const c = el('canvas', {width: Math.round(im.width * k), height: Math.min(1600, tall - top)}), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(im, 0, -top, c.width, tall);
+    pages.push(await new Promise(done => c.toBlob(done, 'image/jpeg', 0.88)));
+  }
+  im.close();
+  return pages;
+}
+function receiptSheet(problem) {
+  const pick = (label, kind, more) => {
+    const input = el('input', {type: 'file', hidden: true, onchange: () => { const files = [...input.files]; input.value = ''; if (files.length) readReceipt(files); }, ...more});
+    if (more.capture) input.setAttribute('capture', more.capture);
+    return [input, el('button', {type: 'button', class: kind, onclick: () => input.click()}, label)];
+  };
+  showSheet('Receipt', typeof problem === 'string' && el('p', {class: 'notice', role: 'alert'}, problem), el('div', {class: 'body ways'},
+    el('div', {}, pick('Screenshot or PDF', 'primary big', {accept: 'image/*,application/pdf', multiple: true})),
+    el('div', {}, pick('Take a photo', 'primary', {accept: 'image/*', capture: 'environment'})),
+    el('p', {class: 'muted'}, "A receipt or order confirmation. What matches your shelf is marked Full, with where and what you paid. The picture isn't kept.")));
+}
+async function readReceipt(files) {
+  const waiting = el('p', {class: 'nothing', role: 'status'}, 'Reading the receipt…');
+  showSheet('Receipt', el('div', {class: 'body'}, waiting));
+  let got;
+  try {
+    const pdf = files.find(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+    if (pdf && files.length > 1) throw new Error('Pick one PDF by itself.');
+    if (pdf && pdf.size > 4500000) throw new Error('That PDF is too big. Screenshot the order instead.');
+    const pages = pdf ? [] : (await Promise.all(files.map(receiptPages))).flat();
+    if (pages.length > 8) throw new Error("That's too long to read at once. Send it in two goes.");
+    got = await api('POST', '/api/ai/receipt', {pages: await Promise.all(pages.map(toBase64)), ...(pdf ? {pdf: await toBase64(pdf)} : {})});
+  } catch (e) { if (waiting.isConnected) receiptSheet(e.message.replace(" That wasn't saved.", '')); return; }
+  if (waiting.isConnected) receiptReview(got);
+}
+function receiptReview(got) {
+  const today = new Date(), iso = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  const check = () => el('em', {class: 'check'}, 'Check this');
+  const head = (label, value, more, flag) => { const input = el('input', {value, autocomplete: 'off', ...more}); return {input, box: el('label', {class: 'field'}, el('span', {}, label, flag && check()), input)}; };
+  const vendor = head('Vendor', got.vendor, {maxLength: 200, list: 'vendors'}, !got.vendor);
+  const date = head('Date', got.bought_on || iso, {type: 'date'}, !got.bought_on);
+  const number = head('Order number', got.order_number, {maxLength: 100});
+  const choices = S.products.map(p => [p.id, [p.name, p.detail].filter(Boolean).join(' · ')]);
+  const lines = got.lines.map(x => {
+    const tick = el('input', {type: 'checkbox', checked: !!x.product_id});
+    const which = el('select', {'aria-label': `Which product is ${x.text || x.name}`}, el('option', {value: ''}, 'Not on the shelf'), choices.map(([id, name]) => el('option', {value: String(id)}, name)));
+    which.value = x.product_id ? String(x.product_id) : '';
+    which.onchange = () => { tick.checked = !!which.value; };
+    const qty = el('input', {value: x.quantity, inputMode: 'numeric', maxLength: 20, 'aria-label': 'Quantity'});
+    const price = el('input', {value: x.unit_price_cents == null ? '' : (x.unit_price_cents / 100).toFixed(2), inputMode: 'decimal', 'aria-label': 'Price each'});
+    const box = el('section', {class: 'line'},
+      el('label', {class: 'tick'}, tick, el('span', {}, el('b', {}, x.text || x.name), x.part_number ? el('small', {}, x.part_number) : '')),
+      el('label', {class: 'field'}, el('span', {}, 'Product', (!x.sure || x.unsure.length > 0) && check()), which),
+      el('div', {class: 'two'}, el('label', {class: 'field'}, el('span', {}, 'Quantity'), qty), el('label', {class: 'field'}, el('span', {}, 'Price each'), price)));
+    return {x, tick, which, qty, price, box};
+  });
+  let again = false;
+  const save = async () => {
+    const chosen = lines.filter(l => l.tick.checked);
+    if (!vendor.input.value.trim()) throw new Error('Type where it came from.');
+    if (!date.input.value) throw new Error('Pick the date.');
+    if (!chosen.length) throw new Error('Tick at least one line.');
+    const body = chosen.map(l => {
+      if (!l.which.value) { l.box.scrollIntoView({behavior: 'smooth'}); throw new Error(`Pick the product for "${l.x.text || l.x.name}", or untick it.`); }
+      const typed = l.price.value.replace(/[$, ]/g, '');
+      if (typed && !/^\d*\.?\d*$/.test(typed)) throw new Error('A price is just a number, like 12.50.');
+      const cents = Math.round(parseFloat(typed) * 100);
+      return {product_id: Number(l.which.value), text: l.x.text, quantity: l.qty.value, url: l.x.url, ...(Number.isFinite(cents) ? {unit_price_cents: cents} : {})};
+    });
+    let out;
+    try {
+      await Promise.all(saving.values());   // a level tapped a moment ago must not land on top of this
+      out = await api('POST', '/api/receipts', {vendor: vendor.input.value, bought_on: date.input.value, order_number: number.input.value, lines: body, again});
+    } catch (e) {
+      if (e.status === 409) { again = true; $('sheet').querySelector('.foot .primary').textContent = 'Save anyway'; }
+      throw e;
+    }
+    out.products.forEach(keep);
+    draw();
+    toast(out.products.length === 1 ? `${out.products[0].name} is Full` : `${out.products.length} are Full`);
+    closeSheet();
+  };
+  showSheet('Check the receipt', got.saved_before ? el('p', {class: 'notice'}, `This order looks like it's already saved (${shortDate(got.saved_before)}).`) : null,
+    el('div', {class: 'body'}, vendor.box, el('div', {class: 'two'}, date.box, number.box), lines.map(l => l.box)), vendors(), footer(['Save', 'primary', save]));
+}
+
 // After a scan: just the picture and the three buttons.
 function quickSheet(p) {
   const show = () => {
     const now = product(p.id);
-    showSheet(now.name, el('div', {class: 'body quick'}, now.photos.length ? el('img', {src: `/photos/${now.photos[0]}/full`, alt: ''}) : '', now.detail && el('p', {class: 'muted'}, now.detail), levels(now, show)),
+    showSheet(now.name, el('div', {class: 'body quick'}, now.photos.length ? el('img', {src: `/photos/${now.photos[0]}/full`, alt: ''}) : '', now.detail && el('p', {class: 'muted'}, now.detail), levels(now, show), pastBuys(now)),
       footer(['Edit', 'plain', () => productSheet(product(p.id))], ['Scan another', 'primary', scan]));
   };
   show();

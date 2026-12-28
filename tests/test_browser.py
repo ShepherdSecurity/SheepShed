@@ -256,3 +256,57 @@ def test_when_the_ai_cant_help_the_photo_is_kept_and_typing_works(site, browser,
     page.click("#menu-button")
     page.wait_for_selector("text=AI this month: $0.00 of $10")
     assert problems == []
+
+
+@pytest.mark.parametrize("width", [344, 820])
+def test_scan_a_receipt_check_it_and_see_the_last_purchase(site, browser, ai, tmp_path, width):
+    page, problems = open_page(site, browser, width)
+    page.click("#add-first")
+    assert page.locator("text=Scan a receipt").count() == 0  # nothing to match yet
+    page.click("text=Type it in")
+    page.fill("#sheet [data-field=name]", "Cat6 plenum blue")
+    page.click("#sheet .picks >> text=Cable")
+    page.click("#sheet .picks >> text=Order")
+    page.click("#sheet .foot .primary")
+    page.wait_for_selector("#sheet", state="hidden")
+
+    shot = tmp_path / "order.jpg"
+    shot.write_bytes(picture(1080, 5000, "white"))  # a long screenshot is cut up, not squeezed
+    base = {"name": "", "part_number": "", "quantity": "2", "line_total": "", "url": "", "stock": True, "same_as": None, "unsure": []}
+    ai.replies = [reply({"vendor": "ADI", "date": "2026-12-12", "order_number": "SO-1", "lines": [
+        {**base, "text": "CAT6 PLEN BLU 1000FT", "name": "Cat6 plenum blue", "unit_price": "189.00", "url": "https://adi.example/c6"},
+        {**base, "text": "AVeryLongPartDescriptionWithNoSpacesAtAll-1234567890-ABCDEFGHIJ", "unit_price": "4.00", "stock": False}]})] * 2
+
+    def scan():
+        page.click("#add")
+        page.click("text=Scan a receipt")
+        page.set_input_files("#sheet input[multiple]", shot)
+        page.wait_for_selector(".line")
+
+    scan()
+    pieces = [b for b in ai.asked[0]["messages"][0]["content"] if b["type"] == "image"]
+    assert len(pieces) > 1
+    ticks = page.locator(".line input[type=checkbox]")
+    assert [ticks.nth(0).is_checked(), ticks.nth(1).is_checked()] == [True, False]
+    assert fits(page)
+    page.click("#sheet .foot .primary")
+    page.wait_for_selector("#sheet", state="hidden")
+    assert page.inner_text("#toast span") == "Cat6 plenum blue is Full"
+
+    page.click(".words")
+    assert "Last: ADI · Dec 12 · $189.00" in page.inner_text("#sheet .history").replace(", 2026", "")
+    assert page.get_attribute("#sheet .reorder", "href") == "https://adi.example/c6"
+    assert fits(page)
+    page.click("#sheet .close")
+    page.wait_for_selector("#sheet", state="hidden")
+
+    scan()
+    assert "already saved" in page.inner_text("#sheet .notice")
+    page.click("#sheet .foot .primary")
+    page.wait_for_selector("text=Save anyway")
+    assert "already saved" in page.inner_text("#sheet .err")
+    page.click("text=Save anyway")
+    page.wait_for_selector("#sheet", state="hidden")
+    page.click(".words")
+    page.click("text=Before that (1)")
+    assert not problems

@@ -77,6 +77,14 @@ MIGRATIONS = (
     CREATE INDEX photos_by_product ON photos(product_id, position);
     ALTER TABLE products ADD COLUMN vendor TEXT NOT NULL DEFAULT '';
     """,
+    """
+    CREATE TABLE receipt_lines (
+        vendor TEXT NOT NULL,
+        line TEXT NOT NULL,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        PRIMARY KEY (vendor, line)
+    );
+    """,
 )
 
 
