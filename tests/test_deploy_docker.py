@@ -54,6 +54,23 @@ def test_readme_covers_bruces_steps():
         assert s in text
 
 
+def test_setup_bat_is_sound():
+    raw = (ROOT / "Setup-SheepShed.bat").read_bytes()
+    assert raw.isascii() and "*.bat text eol=crlf" in read(ROOT / ".gitattributes")
+    text = raw.decode().replace("\r\n", "\n")
+    labels = set(re.findall(r"^:(\w+)$", text, re.M))
+    assert set(re.findall(r"\b(?:goto|call) :?(\w+)", text)) == labels
+    asked = set(re.findall(r"^echo +([A-Z][A-Z_]+[A-Z]) ", text, re.M)) | set(re.findall(r"^call :need (\w+)$", text, re.M))
+    assert {"GOOGLE_CLIENT_ID", "ALLOWED_EMAILS", "SESSION_SECRET", "GITHUB_TOKEN"} <= asked - {"NOTE", "STILL"}
+    assert asked - {"NOTE", "STILL"} <= names(D / "sheepshed.env.example")
+    assert "docker compose up -d --build" in text and "down -v" not in text
+    # what fills in SESSION_SECRET only touches a blank one
+    blank = re.compile(r"(?m)^SESSION_SECRET=[ \t]*(?=\r?$)")
+    assert "'(?m)^SESSION_SECRET=[ \\t]*(?=\\r?$)'" in text
+    assert blank.sub("SESSION_SECRET=new", "A=1\r\nSESSION_SECRET=\r\nB=2") == "A=1\r\nSESSION_SECRET=new\r\nB=2"
+    assert not blank.search("SESSION_SECRET=kept\n")
+
+
 # --- the updater itself, run for real against a small local git repo (Linux only: it's a container script) ---
 
 needs_linux = pytest.mark.skipif(os.name == "nt" or not all(map(shutil.which, ("sh", "git", "curl"))), reason="needs sh, git and curl")

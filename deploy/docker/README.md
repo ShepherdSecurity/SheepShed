@@ -8,6 +8,13 @@ Runs SheepShed (https://sheepshed.fd-fantasy.com) as a Docker Compose stack on M
 - **Self-update:** with `GITHUB_TOKEN` set, the container checks GitHub `main` every `SYNC_SECONDS` (300). It downloads a new version into a spare folder, runs the tests there, backs up the database, then swaps it in. If the tests fail, or the new version won't start, the version you had keeps running and the log says why. Blank `GITHUB_TOKEN` = no updating.
 
 ## First time
+Steps 1 to 3 are yours. **`Setup-SheepShed.bat`** in the repo's main folder does steps 4 to 6: it makes the settings file with its own `SESSION_SECRET`, opens it for you to fill in, then builds, starts and checks it. In PowerShell on MainServer:
+```powershell
+git clone https://github.com/ShepherdSecurity/SheepShed.git "C:\Github Clones\SheepShed"
+& "C:\Github Clones\SheepShed\Setup-SheepShed.bat"
+```
+It's safe to run again, for example to add a key later. By hand:
+
 1. **GitHub token:** a fine-grained token for the SheepShed repo only, **Contents: Read-only**. Save it in Keeper.
 2. **Google Cloud:** add `https://sheepshed.fd-fantasy.com` to the SheepImages OAuth web client's **Authorized JavaScript origins**.
 3. **Cloudflare:** on the `MainServer` tunnel add the public hostname `sheepshed.fd-fantasy.com` → `http://localhost:8093`.
