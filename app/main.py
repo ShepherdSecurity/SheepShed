@@ -2,6 +2,7 @@
 
 Started with `uvicorn --factory app.main:create_app`, so importing this file never touches the data folder.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,10 +13,13 @@ from fastapi.templating import Jinja2Templates
 
 from app.auth import AuthSettings, install_auth
 from app.db import Database
+from app.photos import PhotoStore
+from app.shelf import install_shelf
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = Jinja2Templates(directory=str(ROOT / "templates"))
 STATIC = {"manifest.webmanifest": "application/manifest+json", "shed.svg": "image/svg+xml",
+          "app.js": "text/javascript", "app.css": "text/css",
           "icon-192.png": "image/png", "icon-512.png": "image/png", "apple-touch-icon.png": "image/png"}
 
 
@@ -34,10 +38,13 @@ def create_app(settings=None, data_dir=None) -> FastAPI:
     db = Database(data_dir or os.environ.get("DATA_DIR", "data"))
     db.prepare()
     build = build_info()
+    # Changes whenever the script or styles do, so a phone never runs old ones after an update.
+    assets = hashlib.sha256(b"".join((ROOT / "static" / f).read_bytes() for f in ("app.js", "app.css"))).hexdigest()[:12]
 
     app = FastAPI(title="SheepShed", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.db = db
     install_auth(app, settings or AuthSettings.from_env())
+    install_shelf(app, db, PhotoStore(db.data_dir / "photos"))
 
     @app.get("/health")
     def health() -> dict:
@@ -47,7 +54,7 @@ def create_app(settings=None, data_dir=None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
-        ctx = {"email": request.state.user, "initial": request.state.user[:1].upper(), "version": build["version"]}
+        ctx = {"email": request.state.user, "initial": request.state.user[:1].upper(), "version": build["version"], "assets": assets}
         return TEMPLATES.TemplateResponse(request, "index.html", ctx)
 
     for fname, mime in STATIC.items():

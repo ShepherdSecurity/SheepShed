@@ -15,7 +15,7 @@ Shepherd Security's small parts inventory (cable, connectors, J-hooks, screws): 
 - Bruce doesn't want to type. Buttons are at least 44 px tall and one tap saves.
 
 ## Layout
-`app/main.py` (pages), `app/auth.py` + `logic/auth_rules.py` (Google sign-in, copied from SheepGate), `app/db.py` (database, upgrades, backups), `templates/`, `static/`, `deploy/docker/` (`entrypoint.sh` is the self-updater), `tests/`.
+`app/main.py` (pages), `app/auth.py` + `logic/auth_rules.py` (Google sign-in, copied from SheepGate), `app/db.py` (database, upgrades, backups), `app/shelf.py` (products, photos, sections as JSON), `app/photos.py` (resizing; pictures live in `/data/photos`), `templates/index.html` + `static/app.js` + `static/app.css` (the screen; draw data with text nodes, never as HTML), `deploy/docker/` (`entrypoint.sh` is the self-updater), `tests/`.
 
 ## Git (Workshop)
 - **GitHub Issues are the starting point for all code work.** If someone asks for code that has no Issue, add it to the vault's Coding Queue first (ending `→ SheepShed`) and say so.
