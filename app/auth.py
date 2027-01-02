@@ -19,6 +19,7 @@ SIGN_IN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><me
 .signin svg{{width:72px;height:72px;border-radius:16px}}.signin h1{{margin:14px 0 6px;font-size:1.6rem;color:#092226}}
 .muted{{color:#5a5a52;margin:0 0 20px}}.err{{color:#DD2428;min-height:1.2em;margin:0 0 12px}}
 .signin button{{display:block;width:100%;background:#DD2428;color:#fff;border:0;border-radius:8px;padding:.85rem 1rem;font-size:1rem;cursor:pointer;margin-top:10px}}
+.signin button:disabled{{opacity:.6;cursor:default}}
 .signin button.alt{{background:#fff;color:#092226;border:1px solid #9DBEB8}}
 [hidden]{{display:none!important}}</style></head>
 <body><main class="signin"><svg viewBox="0 0 72 72" aria-label="SheepShed"><rect width="72" height="72" fill="#092226"/>
@@ -30,18 +31,31 @@ const CLIENT_ID={client_id};
 let known='';try{{known=localStorage.getItem('ss.email')||'';}}catch(e){{}}
 const C=window.Capacitor,native=C&&C.isNativePlatform&&C.isNativePlatform()?C.Plugins.NativeSignIn:null;
 const fail=t=>{{document.getElementById('err').textContent=t;}};
-async function finish(body){{const x=await fetch('/auth/exchange',{{method:'POST',headers:{{'Content-Type':'application/json','X-SS':'1'}},body:JSON.stringify(body)}});
+const UNFINISHED="Sign-in didn't finish. Try again.",OFFLINE="Couldn't reach SheepShed. Check your connection and try again.";
+let tapped=null,label='';
+function done(message){{if(tapped){{tapped.textContent=label;tapped=null;}}
+  for(const b of document.querySelectorAll('.signin button'))b.disabled=false;fail(message);}}
+async function finish(body){{let x;
+  try{{x=await fetch('/auth/exchange',{{method:'POST',headers:{{'Content-Type':'application/json','X-SS':'1'}},body:JSON.stringify(body)}});}}
+  catch(e){{done(OFFLINE);return;}}
   const j=await x.json().catch(()=>({{}}));
-  if(x.ok){{try{{localStorage.setItem('ss.email',j.email||'');}}catch(e){{}}location.replace('/');}}else fail(j.detail||'Sign-in failed.');}}
-function start(hint){{
-  fail('');
-  if(native){{native.signIn({{serverClientId:CLIENT_ID,scope:{scope}}}).then(r=>finish({{code:r.code,source:'android'}}))
-    .catch(e=>{{const m=String(e&&e.message||e);if(!/cancel/i.test(m))fail(m);}});return;}}
-  const o={{client_id:CLIENT_ID,scope:{scope},ux_mode:'popup',hosted_domain:'shepherdsecurity.mn',
-    callback:r=>{{if(r.code)finish({{code:r.code}});}}}};
-  if(hint)o.login_hint=hint;google.accounts.oauth2.initCodeClient(o).requestCode();}}
-document.getElementById('go').onclick=()=>start('');
-if(known&&!native){{const b=document.getElementById('again');b.hidden=false;b.textContent='Continue as '+known;b.onclick=()=>start(known);}}
+  if(x.ok){{try{{localStorage.setItem('ss.email',j.email||'');}}catch(e){{}}location.replace('/');}}else done(j.detail||'Sign-in failed.');}}
+function loadGoogle(){{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;document.head.appendChild(s);}}
+function start(button,hint){{
+  if(tapped)return;
+  fail('');tapped=button;label=button.textContent;button.textContent='Signing in...';
+  for(const b of document.querySelectorAll('.signin button'))b.disabled=true;
+  try{{
+    if(native){{native.signIn({{serverClientId:CLIENT_ID,scope:{scope}}}).then(r=>finish({{code:r.code,source:'android'}}))
+      .catch(e=>{{const m=String(e&&e.message||e);done(/cancel/i.test(m)?UNFINISHED:m);}});return;}}
+    if(!(window.google&&google.accounts&&google.accounts.oauth2)){{loadGoogle();done("Google sign-in didn't load. Check your connection and try again.");return;}}
+    const o={{client_id:CLIENT_ID,scope:{scope},ux_mode:'popup',hosted_domain:'shepherdsecurity.mn',
+      callback:r=>{{if(r.code)finish({{code:r.code}});else done(UNFINISHED);}},
+      error_callback:e=>done(e&&e.type==='popup_failed_to_open'?'Your browser blocked the Google window. Allow pop-ups for this site and try again.':UNFINISHED)}};
+    if(hint)o.login_hint=hint;google.accounts.oauth2.initCodeClient(o).requestCode();
+  }}catch(e){{done(UNFINISHED);}}}}
+document.getElementById('go').onclick=e=>start(e.currentTarget,'');
+if(known&&!native){{const b=document.getElementById('again');b.hidden=false;b.textContent='Continue as '+known;b.onclick=()=>start(b,known);}}
 </script></body></html>"""
 
 
